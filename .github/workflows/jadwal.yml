@@ -1,0 +1,22 @@
+name: Pekerja harian
+on:
+  schedule:
+    - cron: "0 22 * * *"   # 22.00 UTC = 05.00 WIB
+  workflow_dispatch:        # tombol "Run workflow" untuk tes
+permissions:
+  contents: read
+jobs:
+  kerja:
+    if: github.repository != 'andikarzk-tech/pekerja-ai-pemula'  # repo contoh tidak ikut jalan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: Siapkan alat suara
+        run: command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+      - name: Jalankan pekerja
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python3 pekerja.py
