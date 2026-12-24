@@ -1,2 +1,70 @@
-# pekerja-ai-pemula
-Pekerja AI untuk pemula: tulis naskah, bacakan, kirim ke Telegram tiap pagi
+# Pekerja AI untuk pemula
+
+Tiap pagi jam 05.00 WIB, dua pekerja ini jalan sendiri:
+
+1. **Penulis** menulis naskah video 30 detik.
+2. **Pengisi suara** membacakannya.
+
+Hasilnya masuk ke Telegram kamu. Tidak perlu bisa coding, tidak perlu instal program, bisa dari HP.
+
+## Cara pasang
+
+**1. Salin pekerjanya**
+
+Masuk ke akun GitHub, lalu buka [halaman ini](https://github.com/andikarzk-tech/pekerja-ai-pemula/generate). Isi nama `pekerja-1`, pilih **Private**, tekan **Create repository**.
+
+**2. Ambil kunci AI**
+
+Buka [aistudio.google.com/apikey](https://aistudio.google.com/apikey), tekan **Create API key**, lalu salin.
+
+> Kalau muncul halaman yang meminta kartu atau billing, **tutup saja**. Kita pakai yang gratis.
+
+**3. Buat bot Telegram**
+
+Di Telegram, cari **@BotFather**, ketik `/newbot`, ikuti langkahnya, lalu salin token-nya.
+
+**4. Simpan dua kunci itu**
+
+Di repository `pekerja-1` kamu, buka **Settings > Secrets and variables > Actions > New repository secret**. Buat dua:
+
+| Name | Secret |
+|---|---|
+| `GEMINI_API_KEY` | kunci dari langkah 2 |
+| `TELEGRAM_BOT_TOKEN` | token dari langkah 3 |
+
+> Kunci itu seperti PIN ATM. Jangan ditulis di file, jangan dikirim ke siapa pun, jangan ikut ter-screenshot.
+
+**5. Tes**
+
+1. Buka menu **Actions > Pekerja harian > Run workflow**, lalu tekan tombol hijau **Run workflow**.
+2. Sambil dia jalan, buka bot kamu di Telegram, tekan **START**, ketik `halo`. Dia menunggu 3 menit.
+3. Bot akan mengirim Chat ID, naskah, dan suara.
+
+**6. Simpan Chat ID**
+
+Buat satu secret lagi bernama `TELEGRAM_CHAT_ID`, isinya angka dari bot. Selesai. Besok pagi dia jalan sendiri.
+
+## Mengubah isinya
+
+| File | Isinya |
+|---|---|
+| `perintah.txt` | Tugas penulis. Ganti kata *kucing* dengan tema kamu. |
+| `suara.txt` | Baris 1: nama suara, misalnya `Puck`, `Kore`, `Charon`. Baris 2: gaya bicara. |
+
+Hanya mau naskah tanpa suara? Hapus `suara.txt`.
+
+## Kalau gagal
+
+Buka **Actions**, tekan yang bertanda merah, tekan **kerja**, lalu baca tulisan di bawah **BERHENTI**. Penyebabnya ditulis di situ.
+
+| Masalah | Penyebab yang sering |
+|---|---|
+| Belum ada pesan masuk | Kamu belum menekan START, atau mengirim halo ke bot yang salah |
+| Semua model gagal | Jatah gratis hari ini habis. Coba lagi besok |
+| Kunci ditolak | Kunci tidak tersalin utuh. Buat ulang |
+
+## Perlu diketahui
+
+- Paket gratis Gemini punya batas harian, dan isinya bisa dipakai Google untuk mengembangkan produknya. Jangan menulis hal rahasia di `perintah.txt`.
+- Jadwal GitHub kadang terlambat beberapa menit.
+- Baca dulu naskahnya sebelum dipakai. AI bisa salah.
