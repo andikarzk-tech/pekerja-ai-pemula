@@ -1,9 +1,10 @@
 # Pekerja AI untuk pemula
 
-Tiap pagi jam 05.00 WIB, dua pekerja ini jalan sendiri:
+Tiap pagi jam 05.00 WIB, tiga pekerja ini jalan sendiri:
 
 1. **Penulis** menulis naskah video 30 detik.
 2. **Pengisi suara** membacakannya.
+3. **Perakit video** mencari klip yang cocok, menempelkan suara dan teks, lalu menjadikannya video tegak.
 
 Hasilnya masuk ke Telegram kamu. Tidak perlu bisa coding, tidak perlu instal program, bisa dari HP.
 
@@ -44,12 +45,24 @@ Di repository `pekerja-1` kamu, buka **Settings > Secrets and variables > Action
 
 Buat satu secret lagi bernama `TELEGRAM_CHAT_ID`, isinya angka dari bot. Selesai. Besok pagi dia jalan sendiri.
 
+## Menyalakan Pekerja 3 (video)
+
+1. Daftar gratis di [pixabay.com](https://pixabay.com), lalu buka [pixabay.com/api/docs](https://pixabay.com/api/docs/). Kunci kamu tertulis di bagian **key** (harus sudah masuk akun).
+2. Simpan di Secrets dengan nama `PIXABAY_API_KEY`.
+3. Buka **Actions > Pekerja harian > Run workflow**.
+
+Tanpa kunci ini, Pekerja 1 dan 2 tetap jalan seperti biasa.
+
+**Sudah pasang versi lama?** Ganti isi dua file di repository kamu dengan isi terbaru dari sini: `pekerja.py` dan `.github/workflows/jadwal.yml`.
+
 ## Mengubah isinya
 
 | File | Isinya |
 |---|---|
 | `perintah.txt` | Tugas penulis. Ganti kata *kucing* dengan tema kamu. |
 | `suara.txt` | Baris 1: nama suara, misalnya `Puck`, `Kore`, `Charon`. Baris 2: gaya bicara. |
+
+`riwayat.txt` dibuat otomatis, isinya tema yang sudah pernah ditulis supaya tidak diulang. Hapus kalau mau mulai dari awal.
 
 Hanya mau naskah tanpa suara? Hapus `suara.txt`.
 
@@ -61,10 +74,12 @@ Buka **Actions**, tekan yang bertanda merah, tekan **kerja**, lalu baca tulisan 
 |---|---|
 | Belum ada pesan masuk | Kamu belum menekan START, atau mengirim halo ke bot yang salah |
 | Semua model gagal | Jatah gratis hari ini habis. Coba lagi besok |
+| Tidak ada klip yang cocok | Temanya terlalu khusus. Pakai tema yang lebih umum |
 | Kunci ditolak | Kunci tidak tersalin utuh. Buat ulang |
 
 ## Perlu diketahui
 
 - Paket gratis Gemini punya batas harian, dan isinya bisa dipakai Google untuk mengembangkan produknya. Jangan menulis hal rahasia di `perintah.txt`.
 - Jadwal GitHub kadang terlambat beberapa menit.
+- Klip dari Pixabay adalah video stok, jadi kadang kurang pas dengan kalimatnya. Tonton dulu sebelum diunggah.
 - Baca dulu naskahnya sebelum dipakai. AI bisa salah.
