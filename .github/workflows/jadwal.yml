@@ -4,7 +4,7 @@ on:
     - cron: "0 22 * * *"   # 22.00 UTC = 05.00 WIB
   workflow_dispatch:        # tombol "Run workflow" untuk tes
 permissions:
-  contents: read
+  contents: write   # supaya bisa menyimpan riwayat.txt
 jobs:
   kerja:
     if: github.repository != 'andikarzk-tech/pekerja-ai-pemula'  # repo contoh tidak ikut jalan
@@ -12,11 +12,19 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
-      - name: Siapkan alat suara
-        run: command -v ffmpeg || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+      - name: Siapkan alat suara dan video
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
       - name: Jalankan pekerja
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
         run: python3 pekerja.py
+      - name: Ingat tema hari ini
+        if: always()
+        run: |
+          git add riwayat.txt 2>/dev/null || exit 0
+          git diff --cached --quiet && exit 0
+          git -c user.name=pekerja -c user.email=pekerja@users.noreply.github.com commit -qm "Catat tema hari ini"
+          git push -q
