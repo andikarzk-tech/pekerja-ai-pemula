@@ -133,18 +133,32 @@ def bagi_adegan(naskah, paling_banyak=8):
     return adegan
 
 
+# Terlalu umum untuk mencari gambar: hasilnya bisa siapa saja dan di mana saja.
+UMUM = {"person", "people", "man", "woman", "men", "women", "human", "someone", "face", "life", "lifestyle", "thing",
+        "relax", "relaxed", "calm", "happy", "peace", "nature", "beach", "idea", "success", "background", "video"}
+
+
 def kata_kunci(adegan):
     """Minta AI memilih kata pencarian gambar untuk tiap adegan. Hasil: (subjek utama, daftar kata)."""
     isi = "\n".join(f"{i}. {a}" for i, a in enumerate(adegan, 1))
     hasil = tanya_ai(MODEL_TULIS, {"input":
                      "Kamu memilih video stok untuk naskah di bawah. Baris pertama tulis '0.' lalu subjek utama "
-                     "naskah dalam 1 kata benda bahasa Inggris. Lalu satu baris per nomor kalimat, 2 sampai 3 kata "
-                     "bahasa Inggris, format '1. kata'. Subjek utama WAJIB ikut di tiap baris, ditambah kegiatan atau "
-                     "keadaan yang gampang difilmkan (contoh: 'cat running', bukan 'night street'). Jangan "
-                     "memakai kata kiasan. Tanpa penjelasan.\n\n" + isi})
+                     "naskah dalam 1 kata bahasa Inggris. Harus benda atau hewan yang jelas bentuknya (contoh: cat, "
+                     "money, coffee), BUKAN person, people, woman, life, atau lifestyle. Lalu satu baris per nomor "
+                     "kalimat, 2 sampai 3 kata bahasa Inggris, format '1. kata'. Subjek utama WAJIB ikut di tiap "
+                     "baris, ditambah benda atau kegiatan yang gampang difilmkan (contoh: 'cat running', 'money "
+                     "wallet', 'money phone payment'). Kalau kalimatnya soal perasaan atau hasil, tetap pakai benda "
+                     "yang berkaitan dengan tema. Jangan pemandangan, wajah orang, atau kiasan. Tanpa penjelasan.\n\n" + isi})
     kunci = dict(re.findall(r"(\d+)[.):]\s*([A-Za-z][A-Za-z ,'-]*)", "".join(ambil(hasil, "text", "text"))))
     subjek = kunci.get("0", "").strip(" ,")
-    return subjek, [kunci.get(str(i), "").strip(" ,") or subjek for i in range(1, len(adegan) + 1)]
+    kata = [kunci.get(str(i), "").strip(" ,") for i in range(1, len(adegan) + 1)]
+    if not subjek or subjek.lower().rstrip("s") in UMUM or subjek.lower() in UMUM:
+        # AI memberi subjek yang terlalu umum: pakai kata benda yang paling sering muncul
+        semua = [w for k in kata for w in k.lower().split() if len(w) > 2 and w not in UMUM]
+        subjek = max(semua, key=semua.count) if semua else ""
+    # Kalimat yang subjeknya tertinggal ditambahi, supaya gambarnya tidak keluar dari tema
+    return subjek, [k if not subjek or any(ada_label(w, k) for w in subjek.split()) else
+                    " ".join([subjek] + [w for w in k.split() if w.lower() not in UMUM][:2]) for k in kata]
 
 
 def unduh(url):
