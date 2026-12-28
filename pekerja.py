@@ -1,15 +1,18 @@
-"""Pekerja otomatis: tulis naskah -> bacakan -> rakit jadi video -> kirim ke Telegram.
-Kamu TIDAK perlu mengubah file ini. Yang diubah cukup perintah.txt dan suara.txt."""
-import base64, json, os, random, re, subprocess, sys, time, urllib.error, urllib.parse, urllib.request, uuid
+"""Pekerja otomatis: tulis naskah -> bacakan -> rakit jadi video -> kirim ke Telegram -> jadwalkan ke YouTube.
+Kamu TIDAK perlu mengubah file ini. Yang diubah cukup perintah.txt, suara.txt, dan kurir.txt."""
+import base64, datetime, json, os, random, re, subprocess, sys, time, urllib.error, urllib.parse, urllib.request, uuid
 
 KUNCI = os.environ.get("GEMINI_API_KEY", "").strip()
 BOT = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
 CHAT = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
 PIXABAY = os.environ.get("PIXABAY_API_KEY", "").strip()
+BUFFER = os.environ.get("BUFFER_API_KEY", "").strip()
 URL_AI = os.environ.get("URL_AI", "https://generativelanguage.googleapis.com/v1beta/interactions")
 URL_TG = os.environ.get("URL_TG", "https://api.telegram.org")
 
 URL_PIXABAY = os.environ.get("URL_PIXABAY", "https://pixabay.com/api/videos/")
+URL_BUFFER = os.environ.get("URL_BUFFER", "https://api.buffer.com")
+URL_TITIP = os.environ.get("URL_TITIP", "https://uploads.buffer.com/uploads")
 
 # Dicoba berurutan. Kalau yang pertama habis jatah atau tutup, lanjut ke berikutnya.
 MODEL_TULIS = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
@@ -314,6 +317,113 @@ def rakit_video(naskah):
                     "-movflags", "+faststart", "video.mp4"], check=True)
 
 
+# ---------- Pekerja 4: kurir ke YouTube (lewat Buffer) ----------
+
+WIB = datetime.timezone(datetime.timedelta(hours=7))
+
+
+def gagal_kurir(pesan):
+    """Videonya sudah aman di Telegram, jadi cukup beri tahu lalu berhenti."""
+    pesan = pesan.replace(BUFFER, "***")
+    telegram("sendMessage", {"chat_id": CHAT_AKTIF[0], "text": "Kurir gagal, videonya belum dijadwalkan. "
+                             "Unggah manual dulu ya.\n\n" + pesan[:1000]})
+    berhenti(pesan)
+
+
+CHAT_AKTIF = [CHAT]
+
+
+def buffer(url, data, header):
+    try:
+        return kirim(url, data, dict(header, Authorization=f"Bearer {BUFFER}", **{"User-Agent": "pekerja-ai/4"}))
+    except urllib.error.HTTPError as e:
+        teks = e.read().decode(errors="replace")[:300]
+        if e.code in (401, 403):
+            gagal_kurir("Kunci Buffer ditolak. Buat kunci baru di publish.buffer.com/settings/api, "
+                        "lalu perbarui BUFFER_API_KEY di Secrets.\n" + teks)
+        if e.code == 429:
+            gagal_kurir("Buffer minta istirahat, terlalu sering dipakai. Coba lagi nanti.\n" + teks)
+        gagal_kurir(f"Buffer menolak, kode {e.code}: {teks}")
+    except (urllib.error.URLError, TimeoutError) as e:
+        gagal_kurir(f"Buffer tidak menjawab: {e}")
+
+
+def tanya_buffer(isi, **variabel):
+    hasil = buffer(URL_BUFFER, json.dumps({"query": isi, "variables": variabel}).encode(),
+                   {"Content-Type": "application/json"})
+    if hasil.get("errors") or not hasil.get("data"):
+        gagal_kurir("Buffer menolak: " + "; ".join(e.get("message", "?") for e in hasil.get("errors") or [{}]))
+    return hasil["data"]
+
+
+def jam_tayang(sekarang=None):
+    """Jam dari kurir.txt (contoh isi: 17.00, waktu WIB). Kurang dari 1 jam lagi = besok."""
+    cocok = re.match(r"\s*(\d{1,2})(?:[.:](\d{2}))?", baca("kurir.txt") or "17.00")
+    jam, menit = (int(cocok[1]), int(cocok[2] or 0)) if cocok else (17, 0)
+    if jam > 23 or menit > 59:
+        jam, menit = 17, 0
+    sekarang = sekarang or datetime.datetime.now(WIB)
+    tayang = sekarang.replace(hour=jam, minute=menit, second=0, microsecond=0)
+    return tayang if tayang - sekarang >= datetime.timedelta(hours=1) else tayang + datetime.timedelta(days=1)
+
+
+def tulis_judul(naskah):
+    """Hasil: (judul, keterangan). Kalau AI ngawur, pakai kalimat pertama naskah."""
+    hasil = tanya_ai(MODEL_TULIS, {"input":
+                     "Buat judul dan tagar YouTube Shorts untuk naskah di bawah. Bahasa Indonesia santai. Judul paling "
+                     "panjang 60 huruf, jujur sesuai isi naskah, tanpa janji berlebihan, tanpa tagar, tanpa tanda "
+                     "kutip. Tagar 3 buah. Jawab persis dua baris:\nJUDUL: ...\nTAGAR: #a #b #c\n\n" + naskah})
+    teks = "".join(ambil(hasil, "text", "text"))
+    judul = re.search(r"JUDUL:\s*(.+)", teks)
+    kalimat = re.split(r"(?<=[.!?])\s", " ".join(naskah.split()))[0]
+    judul = re.sub(r"[<>*\"]", "", judul[1] if judul else kalimat).strip()
+    if len(judul) > 95:
+        judul = judul[:95].rsplit(" ", 1)[0]
+    tagar = re.findall(r"#\w+", teks.split("TAGAR:")[-1])[:3] if "TAGAR:" in teks else []
+    return judul or "Video hari ini", " ".join(tagar + ["#shorts"]) + "\n\nKlip: Pixabay. Suara dan naskah dibantu AI."
+
+
+def antar(naskah):
+    kanal = []
+    for o in tanya_buffer("query { account { organizations { id } } }")["account"]["organizations"]:
+        for k in tanya_buffer("query($i: ChannelsInput!) { channels(input: $i) { id name service isDisconnected "
+                              "isLocked } }", i={"organizationId": o["id"]})["channels"]:
+            if k["service"] == "youtube":
+                kanal.append((k, o["id"]))
+    if not kanal:
+        gagal_kurir("Belum ada channel YouTube di Buffer. Sambungkan dulu di publish.buffer.com.")
+    siap = [(k, o) for k, o in kanal if not k["isDisconnected"] and not k["isLocked"]]
+    if not siap:
+        gagal_kurir("Sambungan YouTube di Buffer terputus. Buka publish.buffer.com, sambungkan ulang.")
+    kanal, organisasi = siap[0]
+    judul, keterangan = tulis_judul(naskah)
+    with open("video.mp4", "rb") as f:
+        isi = f.read()
+    tanda = ",".join(f"{k} {base64.b64encode(v.encode()).decode()}"
+                     for k, v in (("filename", "video.mp4"), ("organizationId", organisasi)))
+    titipan = buffer(URL_TITIP, isi, {"Tus-Resumable": "1.0.0", "Content-Type": "application/offset+octet-stream",
+                                      "Upload-Length": str(len(isi)), "Upload-Metadata": tanda})
+    if titipan.get("status") != "ready":
+        gagal_kurir(f"Video belum diterima Buffer (status: {titipan.get('status')}). Coba Run lagi.")
+    tayang = jam_tayang()
+    hasil = tanya_buffer(
+        "mutation($i: CreatePostInput!) { createPost(input: $i) { __typename ... on PostActionSuccess { post { id } } "
+        "... on MutationError { message } } }",
+        i={"channelId": kanal["id"], "text": keterangan, "schedulingType": "automatic", "mode": "customScheduled",
+           "dueAt": tayang.astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+           "assets": [{"video": {"id": titipan["id"]}}],
+           "metadata": {"youtube": {"title": judul, "categoryId": "22", "privacy": "public", "madeForKids": False,
+                                    "isAiGenerated": True}}})["createPost"]
+    if hasil["__typename"] != "PostActionSuccess":
+        gagal_kurir("Buffer menolak jadwalnya: " + hasil.get("message", hasil["__typename"]))
+    hari = "hari ini" if tayang.date() == datetime.datetime.now(WIB).date() else "besok"
+    telegram("sendMessage", {"chat_id": CHAT_AKTIF[0], "text":
+                             f"Kurir: video dijadwalkan tayang {hari} jam {tayang:%H.%M} WIB di {kanal['name']}.\n\n"
+                             f"Judul: {judul}\n\nTonton dulu videonya. Kalau ada yang salah, hapus sebelum jam itu "
+                             "di publish.buffer.com"})
+    print(f"Dijadwalkan {tayang:%d-%m-%Y %H.%M} WIB")
+
+
 def main():
     if not KUNCI:
         berhenti("GEMINI_API_KEY belum ada di Secrets.")
@@ -359,6 +469,13 @@ def main():
     rakit_video(naskah)
     telegram("sendVideo", {"chat_id": chat, "width": 1080, "height": 1920, "supports_streaming": "true",
                            "caption": "Video jadi. Cek dulu sebelum diunggah. Klip: Pixabay"}, {"video": "video.mp4"})
+
+    # Pekerja 4 hanya jalan kalau BUFFER_API_KEY ada di Secrets.
+    if not BUFFER:
+        return print("Selesai. Cek Telegram. (BUFFER_API_KEY belum ada, jadi tidak dijadwalkan ke YouTube.)")
+    print("Pekerja 4: mengantar ke YouTube...")
+    CHAT_AKTIF[0] = chat
+    antar(naskah)
     print("Selesai. Cek Telegram.")
 
 
