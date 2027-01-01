@@ -13,6 +13,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref_name }}   # selalu ambil catatan terbaru, juga saat antre atau diulang
       - name: Siapkan alat suara dan video
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
       - name: Jalankan pekerja
@@ -30,5 +32,7 @@ jobs:
           git add -A riwayat.txt 2>/dev/null || exit 0
           git add -A izin-youtube.enc 2>/dev/null || true
           git diff --cached --quiet && exit 0
-          git -c user.name=pekerja -c user.email=pekerja@users.noreply.github.com commit -qm "Catat tema hari ini"
+          git config user.name pekerja
+          git config user.email pekerja@users.noreply.github.com
+          git commit -qm "Catat tema hari ini"
           git pull -q --rebase && git push -q
